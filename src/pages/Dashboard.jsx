@@ -10,7 +10,10 @@ export  function Dashboard() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
-  const [editingId, setEditingId] = useState(null); // null = add mode
+  const [file, setFile] = useState(null); // sawirka cusub
+  const [currentImage, setCurrentImage] = useState(null); // sawirka jira (edit)
+  const [editingId, setEditingId] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   async function loadSkills() {
@@ -28,10 +31,25 @@ export  function Dashboard() {
     loadSkills();
   }, []);
 
+  async function uploadImage(file) {
+    const ext = file.name.split(".").pop();
+    const path = `${user.id}/${Date.now()}.${ext}` ;
+
+    const { error } = await supabase.storage
+      .from("skills-images")
+      .upload(path, file);
+    if (error) throw error;
+
+    const { data } = supabase.storage.from("skills-images").getPublicUrl(path);
+    return data.publicUrl;
+  }
+
   function resetForm() {
     setTitle("");
     setDescription("");
     setCategory(CATEGORIES[0]);
+    setFile(null);
+    setCurrentImage(null);
     setEditingId(null);
   }
 
@@ -40,23 +58,35 @@ export  function Dashboard() {
     setTitle(skill.title);
     setDescription(skill.description ?? "");
     setCategory(skill.category);
+    setCurrentImage(skill.image_url);
+    setFile(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
+    setSaving(true);
 
-    const values = { title, description, category };
+    try {
+      let image_url = currentImage;
+      if (file) image_url = await uploadImage(file);
 
-    const { error } = editingId
-      ? await supabase.from("skills").update(values).eq("id", editingId)
-      : await supabase.from("skills").insert(values);
+      const values = { title, description, category, image_url };
 
-    if (error) return setError(error.message);
+      const { error } = editingId
+        ? await supabase.from("skills").update(values).eq("id", editingId)
+        : await supabase.from("skills").insert(values);
 
-    resetForm();
-    loadSkills();
+      if (error) throw error;
+
+      resetForm();
+      loadSkills();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleDelete(id) {
@@ -65,6 +95,8 @@ export  function Dashboard() {
     if (editingId === id) resetForm();
     loadSkills();
   }
+
+  const preview = file ? URL.createObjectURL(file) : currentImage;
 
   return (
     <>
@@ -102,14 +134,28 @@ export  function Dashboard() {
           ))}
         </select>
 
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          Image (optional)
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => setFile(e.target.files[0] ?? null)}
+            className="text-sm font-normal"
+          />
+        </label>
+        {preview && (
+          <img src={preview} alt="Preview" className="h-40 w-full rounded-lg object-cover" />
+        )}
+
         {error && <p className="text-sm text-red-700">{error}</p>}
 
         <div className="flex gap-2">
           <button
             type="submit"
-            className="flex-1 rounded-lg bg-teal-700 py-2 font-semibold text-white hover:bg-teal-800"
+            disabled={saving}
+            className="flex-1 rounded-lg bg-teal-700 py-2 font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
           >
-            {editingId ? "Save changes" : "Add skill"}
+            {saving ? "Saving..." : editingId ? "Save changes" : "Add skill"}
           </button>
           {editingId && (
             <button
@@ -129,11 +175,16 @@ export  function Dashboard() {
         {skills.map((s) => (
           <div
             key={s.id}
-            className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-3"
+            className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3"
           >
-            <div>
-              <p className="font-semibold">{s.title}</p>
-              <p className="text-sm text-slate-500">{s.category}</p>
+            <div className="flex items-center gap-3">
+              {s.image_url && (
+                <img src={s.image_url} alt="" className="h-12 w-12 rounded-lg object-cover" />
+              )}
+              <div>
+                <p className="font-semibold">{s.title}</p>
+                <p className="text-sm text-slate-500">{s.category}</p>
+              </div>
             </div>
             <div className="flex gap-2">
               <button
