@@ -15,7 +15,7 @@ import { ProtectedRouter } from './components/ProtectedRoute';
 export const App = () => {
   return (
    <AuthProvider>
-    <div className=' flex min-h-screen flex-col bg-slate-50 text-slate-900'>
+    <div className=' flex min-h-screen flex-col  text-slate-900'>
     <Navbar />
 
        <main className='mx-auto w-full max-w-5xl flex-1 px-6 py-8'>

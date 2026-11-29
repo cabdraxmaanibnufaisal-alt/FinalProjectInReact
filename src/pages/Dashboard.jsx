@@ -1,20 +1,29 @@
 import { useEffect, useState } from "react";
+import { BookOpen, Clock, Send, Pencil, Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+import SkillForm from "../components/SkillForm";
+import {RequestList} from "../components/RequestList";
 
-const CATEGORIES = ["Coding", "Design", "Language", "Soft skills", "Other"];
+function StatCard({ icon: Icon, label, value }) {
+  return (
+    <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-5">
+      <div className="rounded-lg bg-teal-100 p-3 text-teal-700">
+        <Icon size={24} />
+      </div>
+      <div>
+        <p className="text-3xl font-bold text-teal-700">{value}</p>
+        <p className="text-sm text-slate-600">{label}</p>
+      </div>
+    </div>
+  );
+}
 
 export  function Dashboard() {
   const { user } = useAuth();
   const [skills, setSkills] = useState([]);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [category, setCategory] = useState(CATEGORIES[0]);
-  const [file, setFile] = useState(null); // sawirka cusub
-  const [currentImage, setCurrentImage] = useState(null); // sawirka jira (edit)
-  const [editingId, setEditingId] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [requests, setRequests] = useState([]);
+  const [editing, setEditing] = useState(null);
 
   async function loadSkills() {
     const { data, error } = await supabase
@@ -22,186 +31,116 @@ export  function Dashboard() {
       .select("*")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false });
-
     if (error) console.error(error);
     setSkills(data ?? []);
   }
 
+  async function loadRequests() {
+    const { data, error } = await supabase
+      .from("requests")
+      .select("*, skills(title, user_id)")
+      .order("created_at", { ascending: false });
+    if (error) console.error(error);
+    setRequests(data ?? []);
+  }
+
   useEffect(() => {
     loadSkills();
+    loadRequests();
   }, []);
 
-  async function uploadImage(file) {
-    const ext = file.name.split(".").pop();
-    const path = `${user.id}/${Date.now()}.${ext}` ;
-
-    const { error } = await supabase.storage
-      .from("skills-images")
-      .upload(path, file);
-    if (error) throw error;
-
-    const { data } = supabase.storage.from("skills-images").getPublicUrl(path);
-    return data.publicUrl;
-  }
-
-  function resetForm() {
-    setTitle("");
-    setDescription("");
-    setCategory(CATEGORIES[0]);
-    setFile(null);
-    setCurrentImage(null);
-    setEditingId(null);
-  }
-
-  function startEdit(skill) {
-    setEditingId(skill.id);
-    setTitle(skill.title);
-    setDescription(skill.description ?? "");
-    setCategory(skill.category);
-    setCurrentImage(skill.image_url);
-    setFile(null);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError("");
-    setSaving(true);
-
-    try {
-      let image_url = currentImage;
-      if (file) image_url = await uploadImage(file);
-
-      const values = { title, description, category, image_url };
-
-      const { error } = editingId
-        ? await supabase.from("skills").update(values).eq("id", editingId)
-        : await supabase.from("skills").insert(values);
-
-      if (error) throw error;
-
-      resetForm();
-      loadSkills();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function handleDelete(id) {
+    if (!window.confirm("Delete this skill?")) return;
     const { error } = await supabase.from("skills").delete().eq("id", id);
-    if (error) return setError(error.message);
-    if (editingId === id) resetForm();
+    if (error) return console.error(error);
+    if (editing?.id === id) setEditing(null);
+    loadSkills();
+    loadRequests();
+  }
+
+  function handleSaved() {
+    setEditing(null);
     loadSkills();
   }
 
-  const preview = file ? URL.createObjectURL(file) : currentImage;
+  const received = requests.filter((r) => r.skills?.user_id === user.id);
+  const sent = requests.filter((r) => r.from_user === user.id);
+  const pending = received.filter((r) => r.status === "pending").length;
 
   return (
     <>
       <h1 className="text-3xl font-bold">Dashboard</h1>
-      <p className="mt-1 text-slate-600">Logged in as {user.email}</p>
+      <p className="mt-1 text-slate-600">Welcome, {user.email}</p>
 
-      <h2 className="mb-3 mt-8 text-xl font-semibold">
-        {editingId ? "Edit skill" : "Add a skill"}
-      </h2>
-      <form
-        onSubmit={handleSubmit}
-        className="flex max-w-md flex-col gap-3 rounded-xl border border-slate-200 bg-white p-5"
-      >
-        <input
-          required
-          placeholder="Title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="rounded-lg border border-slate-300 px-3 py-2"
-        />
-        <textarea
-          rows={3}
-          placeholder="Description"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className="rounded-lg border border-slate-300 px-3 py-2"
-        />
-        <select
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="rounded-lg border border-slate-300 px-3 py-2"
-        >
-          {CATEGORIES.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
+      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+        <StatCard icon={BookOpen} label="My skills" value={skills.length} />
+        <StatCard icon={Clock} label="Pending requests" value={pending} />
+        <StatCard icon={Send} label="Requests sent" value={sent.length} />
+      </div>
 
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          Image (optional)
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => setFile(e.target.files[0] ?? null)}
-            className="text-sm font-normal"
+      <div className="mt-8 grid gap-8 lg:grid-cols-2">
+        <section>
+          <h2 className="mb-3 text-xl font-semibold">
+            {editing ? "Edit skill" : "Add a skill"}
+          </h2>
+          <SkillForm
+            key={editing?.id ?? "new"}
+            skill={editing}
+            onSaved={handleSaved}
+            onCancel={() => setEditing(null)}
           />
-        </label>
-        {preview && (
-          <img src={preview} alt="Preview" className="h-40 w-full rounded-lg object-cover" />
-        )}
+        </section>
 
-        {error && <p className="text-sm text-red-700">{error}</p>}
-
-        <div className="flex gap-2">
-          <button
-            type="submit"
-            disabled={saving}
-            className="flex-1 rounded-lg bg-teal-700 py-2 font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-          >
-            {saving ? "Saving..." : editingId ? "Save changes" : "Add skill"}
-          </button>
-          {editingId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="rounded-lg border border-teal-700 px-4 py-2 text-teal-700"
-            >
-              Cancel
-            </button>
-          )}
-        </div>
-      </form>
-
-      <h2 className="mb-3 mt-8 text-xl font-semibold">My skills</h2>
-      {skills.length === 0 && <p className="text-slate-500">No skills yet.</p>}
-      <div className="flex flex-col gap-2">
-        {skills.map((s) => (
-          <div
-            key={s.id}
-            className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3"
-          >
-            <div className="flex items-center gap-3">
-              {s.image_url && (
-                <img src={s.image_url} alt="" className="h-12 w-12 rounded-lg object-cover" />
-              )}
-              <div>
-                <p className="font-semibold">{s.title}</p>
-                <p className="text-sm text-slate-500">{s.category}</p>
+        <section>
+          <h2 className="mb-3 text-xl font-semibold">My skills</h2>
+          {skills.length === 0 && <p className="text-slate-500">No skills yet.</p>}
+          <div className="flex flex-col gap-2">
+            {skills.map((s) => (
+              <div
+                key={s.id}
+                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3"
+              >
+                <div className="flex items-center gap-3">
+                  {s.image_url && (
+                    <img src={s.image_url} alt="" className="h-12 w-12 rounded-lg object-cover" />
+                  )}
+                  <div>
+                    <p className="font-semibold">{s.title}</p>
+                    <p className="text-sm text-slate-500">{s.category}</p>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      setEditing(s);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="flex items-center gap-1 rounded-lg border border-teal-700 px-3 py-1 text-sm text-teal-700"
+                  >
+                    <Pencil size={14} /> Edit
+                  </button>
+                  <button
+                    onClick={() => handleDelete(s.id)}
+                    className="flex items-center gap-1 rounded-lg border border-red-700 px-3 py-1 text-sm text-red-700"
+                  >
+                    <Trash2 size={14} /> Delete
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => startEdit(s)}
-                className="rounded-lg border border-teal-700 px-3 py-1 text-sm text-teal-700"
-              >
-                Edit
-              </button>
-              <button
-                onClick={() => handleDelete(s.id)}
-                className="rounded-lg border border-red-700 px-3 py-1 text-sm text-red-700"
-              >
-                Delete
-              </button>
-            </div>
+            ))}
           </div>
-        ))}
+        </section>
+      </div>
+
+      <div className="mt-8 grid gap-8 lg:grid-cols-2">
+        <section>
+          <h2 className="mb-3 text-xl font-semibold">Requests received</h2>
+          <RequestList requests={received} canManage onChanged={loadRequests} />
+        </section>
+        <section>
+          <h2 className="mb-3 text-xl font-semibold">Requests sent</h2>
+          <RequestList requests={sent} onChanged={loadRequests} />
+        </section>
       </div>
     </>
   );
