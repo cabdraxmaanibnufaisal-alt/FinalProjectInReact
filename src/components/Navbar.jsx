@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router";
-import { LayoutDashboard, LogIn, LogOut, Search, Handshake } from "lucide-react";
+
 import { useAuth } from "../context/AuthContext";
+import { LayoutDashboard, LogIn, LogOut, Search, Handshake, User } from "lucide-react";
 
 export  function Navbar() {
   const { user, signOut } = useAuth();
@@ -28,6 +29,11 @@ export  function Navbar() {
               <LayoutDashboard size={18} />
               Dashboard
             </Link>
+
+            <Link to="/profile" className="flex items-center gap-1 hover:text-teal-700">
+                  <User size={18} />
+                  Profile
+                </Link>
             <button
               onClick={handleSignOut}
               className="flex items-center gap-1 rounded-lg border border-teal-700 px-4 py-2 text-teal-700"

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { Navigate } from "react-router";
 import { BookOpen, Clock, Send, Pencil, Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import SkillForm from "../components/SkillForm";
-import {RequestList} from "../components/RequestList";
+import { RequestList } from "../components/RequestList";
+
 
 function StatCard({ icon: Icon, label, value }) {
   return (
@@ -19,13 +21,14 @@ function StatCard({ icon: Icon, label, value }) {
   );
 }
 
-export  function Dashboard() {
-  const { user } = useAuth();
+export function Dashboard() {
+  const { user, loading } = useAuth();
   const [skills, setSkills] = useState([]);
   const [requests, setRequests] = useState([]);
   const [editing, setEditing] = useState(null);
 
   async function loadSkills() {
+    if (!user) return;
     const { data, error } = await supabase
       .from("skills")
       .select("*")
@@ -36,6 +39,7 @@ export  function Dashboard() {
   }
 
   async function loadRequests() {
+    if (!user) return;
     const { data, error } = await supabase
       .from("requests")
       .select("*, skills(title, user_id)")
@@ -45,9 +49,14 @@ export  function Dashboard() {
   }
 
   useEffect(() => {
-    loadSkills();
-    loadRequests();
-  }, []);
+    if (user) {
+      loadSkills();
+      loadRequests();
+    }
+  }, [user]);
+
+  if (loading) return <p className="text-slate-500">Loading...</p>;
+  if (!user) return <Navigate to="/auth" replace />;
 
   async function handleDelete(id) {
     if (!window.confirm("Delete this skill?")) return;
@@ -78,7 +87,7 @@ export  function Dashboard() {
         <StatCard icon={Send} label="Requests sent" value={sent.length} />
       </div>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-2">
+       <div className="mt-8 grid gap-8 lg:grid-cols-2">
         <section>
           <h2 className="mb-3 text-xl font-semibold">
             {editing ? "Edit skill" : "Add a skill"}
